@@ -231,6 +231,9 @@ fn process_sheet(
     let data_rows = &rows[2..];
     println!("  Inserting {} rows", data_rows.len());
 
+    // One transaction per sheet: without it every row is its own commit with
+    // a disk sync, and the 30.11.2026 dump (about 98'000 rows) took hours.
+    conn.execute_batch("BEGIN")?;
     let mut inserted = 0;
     for (idx, row) in data_rows.iter().enumerate() {
         let values: Vec<String> = row
@@ -258,6 +261,7 @@ fn process_sheet(
             inserted += 1;
         }
     }
+    conn.execute_batch("COMMIT")?;
 
     println!("  Successfully inserted {} rows", inserted);
     Ok(())

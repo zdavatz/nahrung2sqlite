@@ -35,12 +35,20 @@ Local build from a dated dump, without touching the remote server:
 ```bash
 cargo build --release
 ./target/release/nahrung2sqlite \
-  --xlsx "xlsx/trustbox_Open Data Dump, 31.10.2026.xlsx" \
+  --xlsx "xlsx/trustbox_Dump, 30.11.2026.xlsx" \
   --out db/nahrung.db \
   --no-deploy
 ```
 
 By convention input workbooks live in `xlsx/` and generated databases in `db/`; both are gitignored.
+
+## Performance and dependencies
+
+The rows of a sheet are inserted in one transaction: the 30.11.2026 dump (99'801 rows) builds in
+about 7 seconds. Without it every row was a commit of its own with a disk sync, and the same dump
+would have taken hours. `Cargo.lock` is committed, so a build uses the tested dependency versions:
+calamine 0.26 does not compile with `zip` 2.6 (a fresh resolve on 02.12.2026 picked it), it needs
+`zip` 2.4.2.
 
 ## How It Works
 
@@ -62,20 +70,21 @@ By convention input workbooks live in `xlsx/` and generated databases in `db/`; 
 
 ## Data notes
 
-The TrustBox dump is not unique by GTIN. In the 31.10.2026 dump (101'060 rows, 74 columns, 99'106
-distinct GTINs, 464 GLNs):
+The TrustBox dump is not unique by GTIN. In the 30.11.2026 dump (99'801 rows, 75 columns, 97'899
+distinct GTINs, 466 GLNs):
 
-- 1'395 GTINs occur more than once (2'915 rows). In every case the target market is identical (756) but the GLN differs — the same GTIN is published by several data owners.
+- 1'416 GTINs occur more than once (2'958 rows). In every case the target market is identical (756) but the GLN differs — the same GTIN is published by several data owners.
 - 110 of those carry the same GTIN once as `GDSNBaseUnit` and once as `GDSNPackage`.
-- 432 rows have no GTIN at all — they are not articles but `Participant` (354), `SubscriptionGDSN` (4) and uncategorised (74) rows. 3 rows carry the placeholder GTIN `00000000000000`.
+- 358 rows have no GTIN at all — they are not articles but `Participant` (354) and `SubscriptionGDSN` (4) rows; the 74 uncategorised rows of the October dump are gone. 3 rows carry the placeholder GTIN `00000000000000`.
 
 | Dump | Rows | Distinct GTINs | GTIN + GLN pairs | Duplicate GTINs |
 | --- | --- | --- | --- | --- |
 | 31.07.2026 | 96'286 | 94'431 | 95'859 | 1'302 |
 | 30.09.2026 | 97'921 | 95'973 | 97'491 | 1'392 |
 | 31.10.2026 | 101'060 | 99'106 | 100'628 | 1'395 |
+| 30.11.2026 | 99'801 | 97'899 | 99'443 | 1'416 |
 
-From July to September 2'169 GTIN + GLN pairs were added and 537 removed, from September to October 3'141 added and 4 removed; the columns are unchanged.
+From July to September 2'169 GTIN + GLN pairs were added and 537 removed, from September to October 3'141 added and 4 removed, from October to November 911 added and 2'096 removed. November brought one new column, `gpc_formation_50160000_20000352` (filled for 8 rows).
 
 This is by design. GS1 Switzerland confirmed (19.08.2026) that a GDSN item is keyed by
 **GTIN + sender GLN + target market**; TrustBox is Switzerland-only, so the target market is always
