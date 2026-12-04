@@ -1,6 +1,6 @@
 # nahrung2sqlite
 
-Rust CLI that converts TrustBox product data into a SQLite database and deploys it to a remote server. Supports two data sources: Excel file (XLSX) or the TrustBox REST API.
+Rust CLI that converts TrustBox product data into a SQLite database and deploys it to a remote server. Supports three data sources: GS1 Switzerland's public daily dump (since 04.12.2026, the daily mode), Excel file (XLSX, Marc's monthly dump) or the TrustBox REST API.
 
 ## Prerequisites
 
@@ -21,10 +21,34 @@ TRUSTBOX_USER=myuser TRUSTBOX_PASSWORD=mypass make run-api
 
 See `make help` for all available targets.
 
+### Daily dump (default for the daily run)
+
+GS1 Switzerland publishes every night (01–03 o'clock) a reduced Trustbox data set of all *active*
+items, licence CC BY-SA: `https://id.gs1.ch/01/07612345001289` (CSV, used here) and
+`https://id.gs1.ch/01/07612345001272` (JSON); both redirect to `downloads.gs1.ch`. 04.12.2026:
+86'707 rows, 30 columns.
+
+```bash
+./target/release/nahrung2sqlite --dump --gpc "xlsx/trustbox_Dump, 30.11.2026.xlsx" --out db/nahrung.db
+```
+
+`Items` keeps the columns of the monthly dump (`_category` as `Gdsn3BaseModel::GDSNBaseUnit` /
+`GDSNPackage`, `GTIN`, `GLN`, `Artikelkurzbezeichnung___Sprache___de` …, weights as `281 GRM`), so
+readers of `nahrung.db` keep working, and adds what only the daily dump has: `Firma` (data owner),
+`Bezeichnung_de/fr/it/en` (long descriptions), `Nettoinhalt`, `Letzte_Aenderung`, `Dump_Datum`.
+The daily dump lacks the monthly dump's 61 GPC attribute columns (`gpc_*`: gluten-free, vegan,
+organic …); `--gpc <xlsx>` adds them from a monthly dump by GTIN + GLN (407 rows on 04.12.2026).
+Neither dump has ingredients or allergens. Under 10'000 rows nothing is written and the last
+database stays. cosmon's daily run (`scripts/hersteller_taeglich.sh`) pulls, builds and runs this
+every evening with the newest workbook in `xlsx/`.
+
 ### Flags
 
 | Flag | Meaning |
 | --- | --- |
+| `--dump` | Download GS1's public daily dump and build from it |
+| `--dump-file <file>` | The same from a downloaded dump CSV |
+| `--gpc <xlsx>` | With `--dump`: GPC attributes from a monthly dump, by GTIN + GLN |
 | `--api` | Read from the TrustBox REST API instead of an XLSX file |
 | `--xlsx <file>` | Input workbook (default `trustbox_2_2_2026.xlsx`) |
 | `--out <path>` | Output database path; parent directories are created (default `nahrung.db`) |
